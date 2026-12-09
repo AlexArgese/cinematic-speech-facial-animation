@@ -7,3 +7,8 @@ analysis_exports/
 *.log
 *.out
 *.synctex.gz
+
+# Phase 1: local data, third-party code and run outputs
+data/
+third_party/
+results/
