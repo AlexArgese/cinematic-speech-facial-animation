@@ -2,7 +2,7 @@
 
 **Author:** Alex Argese — MSc Data Science Engineering (EURECOM) · MSc Digital Media Engineering (Politecnico di Torino)
 **Type:** Exploratory portfolio research project
-**Original:** April 2026 · **Methodology revision:** November 2026
+**Original:** April 2026 · **Methodology revision:** November 2026 · **Aligned mesh rerun:** December 2026
 
 This project asks whether cinematic dialogue could provide a useful stress test
 for expressive speech-driven facial animation. It compares text emotion labels and
@@ -18,8 +18,10 @@ animated clips. It does not yet evaluate FaceFormer on cinematic audio.
 - FLAME and MediaPipe use different regions, coordinates and preprocessing. The
   earlier **“8× cinematic motion demand” claim is withdrawn as a calibrated effect
   size**. Dimensionless ratios do not make these pipelines directly comparable.
-- The original mesh arrays have 278 and 138 frames. The notebook now requires
-  verified FPS and synchronized starts, checks duration and aligns timestamps.
+- The original mesh arrays have 278 frames (ground truth, 60 fps) and 138 frames
+  (FaceFormer, 30 fps). The old analysis compared their first 138 frames, i.e. about
+  2.3 s of ground truth against 4.6 s of prediction. The notebook now aligns them by
+  timestamp; the frame rates are documented below, not inferred from frame counts.
 - FLAME and MediaPipe indices have separate names. Invalid indices raise errors.
 - The upper-face threshold follows the code (`y > .015`), whose stored output
   reported 1766 vertices; the old paper instead stated `.005` and 2300.
@@ -35,12 +37,27 @@ animated clips. It does not yet evaluate FaceFormer on cinematic audio.
 | Author–classifier agreement: 23/73 (31.5%) | One author, context-aware labels mapped to seven categories |
 | DCC upper/lip ratios: about 0.77–1.55 | Five clips tracked with MediaPipe; not metric mesh measurements |
 
-Stored mesh outputs disagree on the upper-face mean and timing was not validated.
-The old **−35%/−59% suppression** results are withheld pending a rerun. No new
-empirical results are claimed. Notebook outputs were cleared so old results do not
-appear next to revised code; they remain available in Git history. Original figures
-are retained for traceability. Only the historical text-distribution figure is used
-in the revised paper; cross-pipeline charts are not validated evidence.
+## Aligned mesh rerun (December 2026)
+
+The Module 2 mesh cells were rerun on the two upstream files with verified timing
+(405 lip and 1766 upper-face vertices, 138 aligned frames):
+
+| Comparison | Region | GT (mm) | FaceFormer (mm) | Change |
+|---|---|---|---|---|
+| Aligned 60 → 30 fps | Lips | 3.572 | 2.517 | −29.6% |
+| Aligned 60 → 30 fps | Upper face | 0.630 | 0.231 | −63.3% |
+| Original, first 138 frames | Lips | 3.870 | 2.517 | −35.0% |
+| Original, first 138 frames | Upper face | 0.599 | 0.231 | −61.4% |
+
+The old **−35%/−59%** figures are superseded. Alignment raises the correlation between
+ground-truth and predicted lip curves from 0.44 to 0.68. This is one sentence with
+one conditioning subject: a descriptive observation, not a model-level estimate.
+New figures: `figures/mesh_aligned_region_means.png`, `figures/mesh_aligned_timeseries.png`.
+
+Notebook outputs stay cleared so stored results come from one documented run; the
+old outputs remain in Git history. Original figures are retained for traceability.
+Only the historical text-distribution figure and the aligned mesh time series are
+used in the revised paper; cross-pipeline charts are not validated evidence.
 
 The author used narrative context while the classifier sees isolated text. Low
 agreement can reflect context, annotation and mapping choices, or classifier
@@ -61,14 +78,26 @@ historical seed-42 sample is not assumed to reproduce. The last cell exports all
 predictions, sampled sentences, annotations, mapping and model/package metadata to
 `analysis_exports/`. Use full-corpus proportions as the primary comparison.
 
-**Module 2:** provide the actual Git LFS `.npy` contents from the
-[upstream evaluation data](https://github.com/kaist-ami/Perceptual-3D-Talking-Head/tree/main/evaluation/data_MTM):
+**Module 2:** download the two `.npy` files from the
+[upstream evaluation data](https://github.com/kaist-ami/Perceptual-3D-Talking-Head/tree/main/evaluation/data_MTM)
+(`gt_example/` and `pred_example/`) into the notebook's working directory:
 
-- `FaceTalk_170731_00024_TA_sentence21.npy`
-- `FaceTalk_170731_00024_TA_sentence21_condition_FaceTalk_170725_00137_TA.npy`
+| File | SHA-256 |
+|---|---|
+| `FaceTalk_170731_00024_TA_sentence21.npy` | `7839bc1aed0b785960b38cc3ccecd8e1d5f98bcb184f9e4ddc64b554c075660a` |
+| `FaceTalk_170731_00024_TA_sentence21_condition_FaceTalk_170725_00137_TA.npy` | `695a4089ca152de8838a8a3d5e5abecda8cf422354262417d618ce9878bc1a84` |
 
-Fill `GT_FPS`, `PRED_FPS` and `SAME_START_CONFIRMED` using verified source metadata.
-The notebook stops until these are supplied; do not infer FPS from frame counts.
+The notebook sets `GT_FPS = 60`, `PRED_FPS = 30` and `SAME_START_CONFIRMED = True`,
+based on three upstream sources:
+
+- VOCASET registrations are captured at 60 fps.
+- FaceFormer keeps every second VOCASET frame in
+  [`data_loader.py`](https://github.com/EvelynFan/FaceFormer/blob/main/data_loader.py)
+  (line 71, `[::2]`) and renders at `--fps 30`.
+- The benchmark's own
+  [`evaluate_MTM.py`](https://github.com/kaist-ami/Perceptual-3D-Talking-Head/blob/main/evaluation/evaluate_MTM.py)
+  applies `gt_keypoints[::2]` to these same files (line 101).
+
 The first frame is a displacement reference, not an assumed neutral expression.
 Mesh coordinates must use the original orientation and meters.
 
@@ -100,7 +129,7 @@ The PDF and LaTeX source describe the same revision.
 
 ## Next empirical work
 
-1. Verify timing and rerun across sequences, speakers and style conditions.
+1. Extend the aligned mesh comparison across sequences, speakers and style conditions.
 2. Validate anatomical regions and use a common representation for both corpora.
 3. Assess head pose, shot changes and MediaPipe tracking on stylized faces.
 4. Evaluate FaceFormer on cinematic audio and report sequence-level variability.

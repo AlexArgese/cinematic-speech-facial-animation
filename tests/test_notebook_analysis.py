@@ -57,6 +57,15 @@ class MotionChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duration mismatch'):
             self.align(np.zeros((278, 5023, 3)), np.zeros((138, 5023, 3)), 30, 30)
 
+    def test_documented_vocaset_pair_lengths_align(self):
+        # 278 GT frames at 60 fps and 138 FaceFormer frames at 30 fps, as in the upstream files.
+        gt = np.broadcast_to((np.arange(278) / 60)[:, None, None], (278, 5023, 3)).copy()
+        pred = np.broadcast_to((np.arange(138) / 30)[:, None, None], (138, 5023, 3)).copy()
+        aligned, prediction, times = self.align(gt, pred, 60, 30)
+        self.assertEqual(len(times), 138)
+        np.testing.assert_allclose(aligned, prediction, atol=1e-12)
+        np.testing.assert_allclose(aligned[::2, 0, 0], gt[::4, 0, 0][:69], atol=1e-12)
+
     def test_nonfinite_or_wrong_topology_is_rejected(self):
         for bad in [np.zeros((3, 478, 3)), np.full((3, 5023, 3), np.nan)]:
             with self.subTest(shape=bad.shape), self.assertRaises(ValueError):

@@ -63,7 +63,7 @@
   \small \texttt{argesealex@gmail.com}
 }
 
-\date{\small April 2026; methodology revision November 2026}
+\date{\small April 2026; methodology revision November 2026; aligned mesh rerun December 2026}
 
 % -------------------------------------------------------
 % DOCUMENT
@@ -85,12 +85,13 @@ motion with two separate pipelines. Historical classifier outputs label 68.5\% o
 a 73-sentence VOCASET sample and 32.9\% of DCC dialogue as neutral. Agreement with
 one author's context-aware annotations, mapped to seven categories, is 31.5\%.
 A visual pilot examines one VOCASET/FaceFormer mesh pair and MediaPipe landmarks
-from five animated clips. A repository audit found unresolved temporal alignment,
-inconsistent upper-face definitions and stale notebook outputs. The earlier
-cross-pipeline ``8$\times$'' claim is therefore withdrawn as a calibrated effect
+from five animated clips. A repository audit found that the original mesh comparison
+paired 60~fps ground truth with a 30~fps prediction frame by frame. After alignment
+with documented frame rates, FaceFormer's mean displacement on this sequence is
+29.6\% lower than ground truth at the lips and 63.3\% lower in the upper face.
+The earlier cross-pipeline ``8$\times$'' claim is withdrawn as a calibrated effect
 size. The observations motivate cinematic dialogue as a candidate stress test,
-but do not establish a general model failure or its cause. This revision clarifies
-the methods and adds validation checks; it does not report new empirical runs.
+but do not establish a general model failure or its cause.
 \end{abstract}
 
 \section{Introduction}
@@ -104,6 +105,17 @@ The present work is a pilot rather than a validated cinematic benchmark. Module 
 compares text emotion labels. Module 2 describes recorded mesh and landmark motion.
 The experiments do not run FaceFormer on cinematic audio, train an alternative
 model, or isolate the effects of training data and loss functions.
+
+\section{Related Work}
+Emotional speech-driven 3D animation is an active line of work. EMOTE~\cite{emote}
+separates lip synchronization from emotion and is trained on emotional video
+reconstructed in 3D. EmoVOCA~\cite{emovoca} builds an emotional extension of
+VOCASET and conditions generation on emotion labels. UniTalker~\cite{unitalker}
+trains one model across eight datasets with different annotation conventions.
+Chae-Yeon et al.~\cite{perceptual} propose perceptual evaluation of 3D talking heads
+and distribute the FaceFormer predictions used in Module~2. This report does not
+propose a model; it asks whether narrative dialogue is a useful evaluation input,
+which those systems could also be tested on.
 
 \section{Datasets and Scope}
 \subsection{VOCASET}
@@ -190,14 +202,15 @@ conditioning uses \texttt{FaceTalk\_170725\_00137\_TA}. Arrays contain 5023 XYZ
 vertices per frame, with 278 ground-truth and 138 predicted frames.
 
 \paragraph{Timing.}
-The original procedure sliced both arrays to 138 frames. This does not establish
-temporal alignment: a near-twofold length difference could reflect different
-sampling rates or another preprocessing difference. The revised notebook requires
-verified FPS values and confirmation of the same utterance and start time. It checks
-durations, interpolates ground truth at prediction timestamps over shared support,
-and rejects a material duration mismatch. FPS values remain unset until verified
-from the actual source files and preprocessing; the revision does not assume 30 fps
-for both arrays or infer rates from frame counts.
+The original procedure sliced both arrays to their first 138 frames. The frame rates
+are documented upstream: VOCASET registrations are captured at 60~fps~\cite{vocaset};
+FaceFormer trains and predicts at 30~fps, keeping every second ground-truth frame
+in its data loader~\cite{ffcode}; and the benchmark that distributes these two files
+downsamples this ground truth by two before comparing it with this
+prediction~\cite{benchmarkcode}. The original slice therefore compared about 2.3~s
+of ground truth with 4.6~s of prediction. The revised notebook uses 60 and 30~fps,
+checks that durations agree (4.617~s and 4.567~s, within two frames), and
+interpolates ground truth at prediction timestamps over the shared support.
 
 \paragraph{Regions.}
 Regions use the ground-truth first frame in the original coordinate orientation,
@@ -222,14 +235,37 @@ neutral. The statistic is displacement amplitude in millimeters, not inter-frame
 velocity, prediction error against ground truth, or an expression-quality score.
 Unremoved rigid motion can also affect it.
 
-\paragraph{Status of earlier mesh results.}
-Stored outputs report lip means of 3.870362 mm (GT) and 2.516568 mm (prediction).
-However, the regional summary reports GT upper-face displacement of 0.598993 mm,
-whereas a later output reports 0.578731 mm. Predicted upper-face values also differ
-between the summary and the paper. These values cannot be combined as one
-consistent run. The earlier ``35\%/59\% suppression'' interpretation is withheld
-pending aligned execution with a fixed region definition. No replacement empirical
-mesh results are claimed here.
+\paragraph{Aligned rerun.}
+The notebook's mesh cells were rerun on the two upstream files with the timing above
+and the region thresholds stated earlier (405 lip and 1766 upper-face vertices).
+Table~\ref{tab:mesh} reports the result and the original frame-index comparison
+for reference. The original paper's $-35\%$/$-59\%$ figures are superseded.
+
+\begin{table}[H]
+\centering\small
+\caption{Mean regional displacement (mm) on \texttt{FaceTalk\_170731\_00024\_TA\_sentence21}, 138 prediction frames.}
+\label{tab:mesh}
+\begin{tabular}{llrrr}
+\toprule Comparison & Region & GT & FaceFormer & Change \\\midrule
+Aligned (60\,$\to$\,30 fps) & Lips & 3.572 & 2.517 & $-29.6\%$ \\
+ & Upper face & 0.630 & 0.231 & $-63.3\%$ \\\midrule
+Original (first 138 frames) & Lips & 3.870 & 2.517 & $-35.0\%$ \\
+ & Upper face & 0.599 & 0.231 & $-61.4\%$ \\\bottomrule
+\end{tabular}
+\end{table}
+
+Alignment raises the Pearson correlation between ground-truth and predicted lip
+curves from 0.44 to 0.68 (Figure~\ref{fig:mesh}), as expected if the timing fix is
+correct. On this sequence FaceFormer attenuates upper-face displacement more than
+lip displacement. This is one utterance with one conditioning subject: it is a
+descriptive observation, not an estimate for the model or the dataset.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/mesh_aligned_timeseries.png}
+\caption{Aligned per-frame mean displacement for lips and upper face, ground truth versus FaceFormer.}
+\label{fig:mesh}
+\end{figure}
 
 \subsection{MediaPipe Analysis of Animated Clips}
 The code extracts MediaPipe Face Landmarker~\cite{mediapipe} coordinates from
@@ -283,9 +319,8 @@ LVE is an evaluation metric. Controlled changes to training data and objectives
 would be required to identify a cause.
 
 \paragraph{Priority experiments.}
-First, verify source timing and rerun the mesh comparison over multiple sequences,
-speakers and style conditions, with sequence-level variability and anatomical
-regions. Second, compare corpora in a common validated representation with head-pose
+First, extend the aligned mesh comparison to multiple sequences, speakers and style
+conditions, with sequence-level variability and anatomical regions. Second, compare corpora in a common validated representation with head-pose
 handling and tracking-quality checks. Third, run FaceFormer on the cinematic audio
 itself and evaluate the output. Finally, collect independent annotations under
 text-only and context-aware conditions, measuring inter-annotator agreement and
@@ -294,15 +329,15 @@ be collapsed into one measure of emotional expressivity.
 
 \section{Conclusion}
 Historical text-classification outputs distinguish the selected DCC from VOCASET,
-but annotation and context differences limit their interpretation. The visual pilot
-contains useful extraction code and examples, while timing uncertainty, inconsistent
-stored outputs and unmatched representations prevent a validated cross-corpus
-effect-size claim. Cinematic dialogue remains a plausible candidate stress test.
-Establishing it as a benchmark requires reproducible inputs, broader evaluation and
-matched measurements. This revision provides a corrected protocol and explicit
-evidence boundaries for that next stage.
+but annotation and context differences limit their interpretation. With corrected
+timing, one VOCASET sequence shows FaceFormer attenuating upper-face displacement
+(63.3\%) more than lip displacement (29.6\%). Unmatched representations still prevent
+a validated cross-corpus effect-size claim. Cinematic dialogue remains a plausible
+candidate stress test. Establishing it as a benchmark requires reproducible inputs,
+broader evaluation and matched measurements. This revision provides a corrected
+protocol and explicit evidence boundaries for that next stage.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 \bibitem{vocaset}
 D. Cudeiro, T. Bolkart, C. Laidlaw, A. Ranjan, and M. J. Black,
 ``Capture, Learning, and Synthesis of 3D Speaking Styles,'' CVPR, 2019.
@@ -320,8 +355,29 @@ J. Hartmann, ``Emotion English DistilRoBERTa-base,'' 2022.
 \bibitem{benchmark}
 KAIST AMI, \texttt{Perceptual-3D-Talking-Head}, evaluation data repository.
 \url{https://github.com/kaist-ami/Perceptual-3D-Talking-Head}
+\bibitem{benchmarkcode}
+KAIST AMI, \texttt{evaluation/evaluate\_MTM.py}, line 101 (\texttt{gt\_keypoints[::2]}).
+\url{https://github.com/kaist-ami/Perceptual-3D-Talking-Head/blob/main/evaluation/evaluate_MTM.py}
+\bibitem{perceptual}
+L. Chae-Yeon, O. Hyun-Bin, H. EunGi, K. Sung-Bin, S. Nam, and T.-H. Oh,
+``Perceptually Accurate 3D Talking Head Generation: New Definitions, Speech-Mesh
+Representation, and Evaluation Metrics,'' CVPR, 2025.
+\url{https://arxiv.org/abs/2503.20308}
+\bibitem{emote}
+R. Dan\v{e}\v{c}ek et al.,
+``Emotional Speech-Driven Animation with Content-Emotion Disentanglement,''
+SIGGRAPH Asia, 2023. \url{https://arxiv.org/abs/2306.08990}
+\bibitem{emovoca}
+F. Nocentini, C. Ferrari, and S. Berretti,
+``EmoVOCA: Speech-Driven Emotional 3D Talking Heads,'' WACV, 2025.
+\url{https://arxiv.org/abs/2403.12886}
+\bibitem{unitalker}
+X. Fan et al.,
+``UniTalker: Scaling up Audio-Driven 3D Facial Animation through A Unified Model,''
+ECCV, 2024. \url{https://arxiv.org/abs/2408.00762}
 \bibitem{ffcode}
-FaceFormer official implementation, \texttt{main.py} and \texttt{faceformer.py}.
+FaceFormer official implementation, \texttt{main.py}, \texttt{faceformer.py} and
+\texttt{data\_loader.py} (line 71, \texttt{[::2]} for VOCASET).
 \url{https://github.com/EvelynFan/FaceFormer}
 \bibitem{mediapipe}
 Google AI Edge, ``Face landmark detection guide.''
