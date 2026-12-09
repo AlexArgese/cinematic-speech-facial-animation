@@ -136,6 +136,21 @@ The PDF and LaTeX source describe the same revision.
 5. Obtain independent text-only and context-aware annotations, with agreement and
    mapping-sensitivity analysis. Test causal hypotheses through controlled ablations.
 
+## Phase 1: measurement pipeline (in progress)
+
+`pipeline/` evaluates ground truth and predictions with one procedure: aligned
+frame rates, FLAME regions, CodeTalker-style LVE and FDD, regional displacement
+and cluster-bootstrap intervals. It needs only NumPy:
+
+```sh
+python -m pipeline.e0 --gt-dir <ground truth .npy> --pred faceformer=<predictions> \
+    --regions flame:<FLAME_masks.pkl> --templates <templates.pkl> --out results/e0
+```
+
+On the KAIST pair it reproduces the aligned notebook result. Running E0 on the
+full VOCASET test set needs licensed data and model weights; see
+[docs/phase1.md](docs/phase1.md) for status, setup and measurement choices.
+
 ## Citation
 
 ```bibtex
