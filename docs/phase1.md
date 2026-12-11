@@ -9,14 +9,15 @@ sequence (FaceFormer: −63% upper face vs. −30% lips) holds across the test s
 
 | Part | State |
 | --- | --- |
-| Pipeline (`pipeline/`): alignment, regions, LVE, FDD, regional displacement, cluster bootstrap, CLI | Done, 26 tests pass |
+| Pipeline (`pipeline/`): alignment, regions, LVE, FDD, regional displacement, cluster bootstrap, CLI | Done, 28 tests pass |
 | Smoke run on the KAIST FaceFormer pair | Done: reproduces −29.55% lips, −63.25% upper face |
 | FaceFormer environment (Python 3.10, transformers 4.6.1, CPU) | Done; model runs end to end on synthetic inputs |
 | FaceFormer inference script (`scripts/run_faceformer_vocaset.py`) | Tested with random weights; needs VOCASET and `vocaset.pth` |
 | FaceFormer `vocaset.pth` | Official link returns 404 (see below) |
-| CodeTalker inference script (`scripts/run_codetalker_vocaset.py`) | Tested with the official weights on synthetic audio; needs VOCASET |
+| CodeTalker predictions on the VOCASET test set | Done: 320 predictions, about 3 hours on CPU |
 | UniTalker inference | Not started |
-| E0 on the full test set | Blocked on data (below) |
+| E0 with CodeTalker | Done, gate passed: see [e0_codetalker.md](e0_codetalker.md) |
+| E0 with FaceFormer | Blocked: no official weights |
 
 ## What is needed to run E0
 
@@ -111,8 +112,37 @@ python -m pipeline.e0 --gt-dir data/vocaset/vertices_npy \
 ```
 
 The test set is 2 subjects × 20 sentences (21–40), each predicted under 8
-conditioning subjects: 320 predictions per model. Intervals resample the 40
-recordings, because the 8 predictions of one recording are not independent.
+conditioning subjects. VOCASET has audio but no meshes for
+`FaceTalk_170809_00138_TA` sentence 32, so 39 recordings have ground truth:
+312 evaluated predictions per model (the 8 predictions without ground truth are
+listed in `skipped.csv`). Intervals resample the 39 recordings, because the 8
+predictions of one recording are not independent.
+
+### Preparing VOCASET
+
+From VOCA's "Training Data" archive, put `data_verts.npy`, `raw_audio_fixed.pkl`,
+`templates.pkl` and `subj_seq_to_idx.pkl` in `data/vocaset/`, then split them into
+per-sequence files with the functions of CodeTalker's
+`vocaset/process_voca_data.py` (FaceFormer's copy is the same apart from an unused
+OpenCV import). The original opens `data_verts.npy` with `mmap_mode='r+'`; opening
+it read-only gives the same output. From `data/vocaset/`:
+
+```sh
+../../third_party/venv-faceformer/bin/python -I - <<'EOF'
+import argparse, importlib.util, pickle, numpy as np
+spec = importlib.util.spec_from_file_location("pvd", "../../third_party/CodeTalker/vocaset/process_voca_data.py")
+pvd = importlib.util.module_from_spec(spec); spec.loader.exec_module(pvd)
+args = argparse.Namespace(verts_path="data_verts.npy", vertices_npy_path="vertices_npy", vertices_dim=5023 * 3,
+                          raw_audio_path="raw_audio_fixed.pkl", wav_path="wav", data2array_verts_path="subj_seq_to_idx.pkl")
+pvd.generate_vertices_npy(args, np.load(args.verts_path, mmap_mode="r"), pickle.load(open(args.data2array_verts_path, "rb")))
+pvd.generate_wav(args, pickle.load(open(args.raw_audio_path, "rb"), encoding="latin1"))
+EOF
+```
+
+This writes 478 mesh files (14 GB, 60 fps) and 475 wav files in about a minute.
+Check: `vertices_npy/FaceTalk_170731_00024_TA_sentence21.npy` has SHA-256
+`7839bc1aed0b785960b38cc3ccecd8e1d5f98bcb184f9e4ddc64b554c075660a`, the same as
+the ground-truth example in the KAIST benchmark.
 
 ## Measurement choices
 
