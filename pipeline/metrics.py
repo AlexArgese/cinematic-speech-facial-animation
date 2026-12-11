@@ -7,6 +7,9 @@ LVE and FDD follow CodeTalker's reference implementation (``main/cal_metric.py``
   motion norm; averaged over vertices; ground truth minus prediction.
 Motion is measured against a reference shape: the subject template when
 available (as in the literature), otherwise each sequence's first frame.
+Displacement from the template includes any constant offset between a
+registration and the template; ``*_dyn_mm`` measures motion around each
+sequence's own temporal mean instead.
 """
 import numpy as np
 
@@ -41,6 +44,16 @@ def region_curve(motion_seq: np.ndarray, idx) -> np.ndarray:
     return np.linalg.norm(motion_seq[:, idx], axis=-1).mean(axis=1)
 
 
+def dynamic_displacement(seq: np.ndarray, idx) -> float:
+    """Mean distance of a region from its own temporal mean: motion without static offset.
+
+    Displacement from the template also counts any constant difference between a
+    registration and the template, which is not motion.
+    """
+    region = seq[:, idx]
+    return float(np.linalg.norm(region - region.mean(axis=0), axis=-1).mean())
+
+
 def correlation(a: np.ndarray, b: np.ndarray) -> float:
     if np.std(a) < 1e-15 or np.std(b) < 1e-15:
         return float("nan")
@@ -63,4 +76,6 @@ def sequence_metrics(gt, pred, regions, gt_reference, pred_reference) -> dict[st
         out[f"gt_{name}_mm"] = float(gt_curve.mean() * MM)
         out[f"pred_{name}_mm"] = float(pred_curve.mean() * MM)
         out[f"corr_{name}"] = correlation(gt_curve, pred_curve)
+        out[f"gt_{name}_dyn_mm"] = dynamic_displacement(gt, idx) * MM
+        out[f"pred_{name}_dyn_mm"] = dynamic_displacement(pred, idx) * MM
     return out
