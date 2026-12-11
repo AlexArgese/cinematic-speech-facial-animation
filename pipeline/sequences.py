@@ -49,7 +49,9 @@ def align_pair(
     gt_t = np.arange(len(gt)) / gt_fps
     pred_t = np.arange(len(pred)) / pred_fps
     gap = float(gt_t[-1] - pred_t[-1])
-    if abs(gap) > tolerance_frames * max(1 / gt_fps, 1 / pred_fps):
+    # The epsilon keeps a gap of exactly `tolerance_frames` frames inside the rule
+    # despite floating-point error (e.g. 238/60 - 117/30 > 2/30 in binary).
+    if abs(gap) > tolerance_frames * max(1 / gt_fps, 1 / pred_fps) + 1e-9:
         raise ValueError(
             f"Duration mismatch: {gt_t[-1]:.3f} s vs {pred_t[-1]:.3f} s; check frame rates and utterance."
         )

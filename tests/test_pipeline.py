@@ -45,6 +45,13 @@ class AlignmentTests(unittest.TestCase):
         self.assertEqual(len(pair.times), 138)
         np.testing.assert_allclose(pair.gt, pair.pred, atol=1e-12)
 
+    def test_gap_of_exactly_two_frames_is_accepted(self):
+        # VOCASET sentence25 of FaceTalk_170731_00024_TA: 239 GT frames, 118 predicted.
+        pair = sequences.align_pair(self.ramp(239, 60), self.ramp(118, 30), 60, 30)
+        self.assertAlmostEqual(pair.duration_gap_s, 2 / 30)
+        with self.assertRaisesRegex(ValueError, "Duration mismatch"):
+            sequences.align_pair(self.ramp(241, 60), self.ramp(118, 30), 60, 30)
+
     def test_wrong_rate_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Duration mismatch"):
             sequences.align_pair(self.ramp(278, 60), self.ramp(138, 30), 30, 30)
@@ -80,6 +87,16 @@ class MetricTests(unittest.TestCase):
         self.assertAlmostEqual(out["pred_lips_mm"] / out["gt_lips_mm"], 0.7, places=6)
         self.assertAlmostEqual(out["pred_upper_mm"] / out["gt_upper_mm"], 0.4, places=6)
         self.assertAlmostEqual(out["corr_lips"], 1.0, places=6)
+        self.assertAlmostEqual(out["pred_lips_dyn_mm"] / out["gt_lips_dyn_mm"], 0.7, places=6)
+        self.assertAlmostEqual(out["pred_upper_dyn_mm"] / out["gt_upper_dyn_mm"], 0.4, places=6)
+
+    def test_dynamic_displacement_ignores_static_offset(self):
+        lips, upper = np.arange(0, 40), np.arange(100, 400)
+        neutral, gt = moving_mesh(90, 30, 0.004, 0.001, lips, upper)
+        shifted = gt + np.array([0.002, 0.0, 0.0])  # constant 2 mm offset
+        out = metrics.sequence_metrics(gt, shifted, {"lips": lips, "upper_face": upper}, neutral, neutral)
+        self.assertAlmostEqual(out["pred_upper_dyn_mm"], out["gt_upper_dyn_mm"], places=9)
+        self.assertGreater(out["pred_upper_mm"], out["gt_upper_mm"])
 
 
 class RegionTests(unittest.TestCase):
@@ -154,6 +171,8 @@ class EndToEndTests(unittest.TestCase):
             self.assertAlmostEqual(float(summary["lips_change_pct"]), -20.0, places=4)
             self.assertAlmostEqual(float(summary["upper_change_pct"]), -50.0, places=4)
             self.assertAlmostEqual(float(summary["upper_minus_lips_pp"]), -30.0, places=4)
+            self.assertAlmostEqual(float(summary["lips_dyn_change_pct"]), -20.0, places=4)
+            self.assertAlmostEqual(float(summary["upper_dyn_change_pct"]), -50.0, places=4)
             self.assertEqual(len(skipped), 1)
             self.assertIn("missing ground truth", skipped[0]["reason"])
             self.assertTrue((tmp / "out" / "summary.md").exists())

@@ -27,6 +27,9 @@ SUMMARY_COLUMNS = [
     ("lips_change_pct", "Lips displacement vs. GT (%)"),
     ("upper_change_pct", "Upper-face displacement vs. GT (%)"),
     ("upper_minus_lips_pp", "Upper minus lips (pp)"),
+    ("lips_dyn_change_pct", "Lips motion around own mean vs. GT (%)"),
+    ("upper_dyn_change_pct", "Upper-face motion around own mean vs. GT (%)"),
+    ("upper_minus_lips_dyn_pp", "Upper minus lips, motion only (pp)"),
     ("lve_mm", "LVE (mm)"),
     ("fdd_m2", "FDD (m², CodeTalker)"),
     ("mve_mm", "Mean vertex error (mm)"),
@@ -133,11 +136,16 @@ def evaluate(args) -> dict:
 
 def summarise(rows: list[dict], n_boot: int, seed: int) -> list[dict]:
     lips = stats.percent_change("pred_lips_mm", "gt_lips_mm")
+    lips_dyn = stats.percent_change("pred_lips_dyn_mm", "gt_lips_dyn_mm")
+    upper_dyn = stats.percent_change("pred_upper_dyn_mm", "gt_upper_dyn_mm")
     upper = stats.percent_change("pred_upper_mm", "gt_upper_mm")
     statistics = {
         "lips_change_pct": lips,
         "upper_change_pct": upper,
         "upper_minus_lips_pp": stats.difference(upper, lips),
+        "lips_dyn_change_pct": lips_dyn,
+        "upper_dyn_change_pct": upper_dyn,
+        "upper_minus_lips_dyn_pp": stats.difference(upper_dyn, lips_dyn),
         "lve_mm": stats.mean_of("lve_mm"),
         "fdd_m2": stats.mean_of("fdd_m2"),
         "mve_mm": stats.mean_of("mve_mm"),
@@ -149,6 +157,7 @@ def summarise(rows: list[dict], n_boot: int, seed: int) -> list[dict]:
         subset = [r for r in rows if r["model"] == model]
         columns = {key: np.array([r[key] for r in subset], dtype=float)
                    for key in ("pred_lips_mm", "gt_lips_mm", "pred_upper_mm", "gt_upper_mm",
+                               "pred_lips_dyn_mm", "gt_lips_dyn_mm", "pred_upper_dyn_mm", "gt_upper_dyn_mm",
                                "lve_mm", "fdd_m2", "mve_mm", "corr_lips", "corr_upper")}
         clusters = [r["cluster"] for r in subset]
         entry = {"model": model, "predictions": len(subset), "recordings": len(set(clusters))}
@@ -191,9 +200,13 @@ def write_outputs(result: dict, summary: list[dict], args) -> None:
     (out / "summary.md").write_text("\n".join(lines))
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        changed = subprocess.run(["git", "status", "--porcelain", "--", "pipeline"], capture_output=True,
+                                 text=True, check=True).stdout.split("\n")
+        changed = [line[3:] for line in changed if line.strip()]
     except (OSError, subprocess.CalledProcessError):
-        commit = None
+        commit, changed = None, None
     info = {"created": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "git_commit": commit,
+            "pipeline_uncommitted_changes": changed,
             "arguments": {k: str(v) for k, v in vars(args).items()}, "python": sys.version.split()[0],
             "numpy": np.__version__, "platform": platform.platform(), "regions": result["regions"],
             "region_source": result["region_source"], "inputs_sha256": result["inputs"]}
